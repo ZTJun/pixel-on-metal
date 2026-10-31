@@ -85,7 +85,7 @@ verification-before-completion：先跑验证命令，再下完成结论。
 ## C. 本项目专属不变量
 
 1. **目标钉死**：ATM9-1.1.1 / MC 1.20.1 / Forge 47.4.0 / Java 17（除非另行决策升级）
-   / Apple Silicon / Metal（原生或经 MoltenVK——决策点）。
+   / Apple Silicon / Metal（原生全替换——D1 已定，MoltenVK 未采纳）。
 2. **资产地图**：上游 Metal* 后端语义（vendor/metallum）+ Swift C-ABI 桥
    （vendor/MetalUniversal）+ shaderpack/RT 编排（vendor/Prisma）+ FFM 绑定
    （vendor/metal-jvm）+ 1.20.1 反编译参照（工作区外，未随仓库发布）+ Forge/LWJGL3

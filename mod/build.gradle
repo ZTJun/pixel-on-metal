@@ -1,0 +1,237 @@
+plugins {
+    id 'idea'
+    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+    // P2/m2b：prod jar mixin refmap 生成——mojmap 名注解在 prod(SRG) 下
+    // 无 refmap 即 apply 炸（No refMap loaded 实测）。
+    id 'org.spongepowered.mixin' version '0.7.+'
+}
+
+mixin {
+    add sourceSets.main, 'pixelonmetal.mixins.refmap.json'
+    config 'pixelonmetal.mixins.json'
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = mod_id
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+minecraft {
+    mappings channel: mapping_channel, version: mapping_version
+    copyIdeResources = true
+
+    runs {
+        configureEach {
+            workingDirectory project.file('run')
+            property 'forge.logging.console.level', 'debug'
+            mods {
+                "${mod_id}" {
+                    source sourceSets.main
+                }
+            }
+        }
+        client {
+            property 'forge.logging.markers', ''
+            // 生产路径的 mixin 走 jar MANIFEST MixinConfigs；
+            // dev 环境靠 ModLauncher -mixin.config 参数（系统属性 mixin.configs 不生效已实证）
+            arg "-mixin.config=pixelonmetal.mixins.json"
+            // dylib 覆盖：-Dpom.natives.dir=<含 libpom.dylib 的目录>
+            if (System.getenv('POM_NATIVES_DIR')) {
+                property 'pom.natives.dir', System.getenv('POM_NATIVES_DIR')
+            }
+            // mixin 注入审计（排障用）：-Ppom.mixinDebug=1
+            if (project.findProperty('pom.mixinDebug')) {
+                property 'mixin.debug.countInjections', 'true'
+                property 'mixin.debug.verbose', 'true'
+                property 'mixin.debug.export', 'true'
+            }
+            // pom.* 验收开关透传：./gradlew :mod:runClient -Ppom.gl=noapi -Ppom.selftest=1 -Ppom.exitafter=600
+            ['backend', 'gl', 'selftest', 'watermark', 'dumpframes', 'exitafter', 'attach.fail', 'natives.dir', 'sync', 'compat.embeddium'].each { k ->
+                def v = project.findProperty("pom.${k}")
+                if (v != null) property "pom.${k}", v.toString()
+            }
+            // P1d 世界场景：-Ppom.world=<存档名> → --quickPlaySingleplayer 自动进世界
+            // （配合 run/saves/ 下存档 + options.txt graphicsMode:2 触发 Fabulous 链）
+            if (project.findProperty('pom.world')) {
+                arg "--quickPlaySingleplayer=" + project.findProperty('pom.world').toString()
+            }
+        }
+    }
+}
+
+// noapi 时禁 FML 早期加载窗：fmlearlydisplay 绕过 facade 直调 GL30C（实测 SIGABRT）。
+// 开关在 config/fml.toml 的 earlyWindowControl，系统属性不生效（FMLConfig 只读 toml）。
+// FG6 的 run 任务在 afterEvaluate 才注册，named() 此处不可见——configureEach 惰性匹配
+tasks.configureEach {
+    if (name == 'runClient') {
+        doFirst {
+            if (project.findProperty('pom.gl') == 'noapi') {
+                def fml = project.file('run/config/fml.toml')
+                if (fml.exists()) {
+                    fml.text = fml.text.replaceAll(
+                            /(?m)^earlyWindowControl = .*/,
+                            'earlyWindowControl = false')
+                } else {
+                    fml.parentFile.mkdirs()
+                    fml.text = "earlyWindowControl = false\n"
+                }
+            }
+        }
+    }
+}
+
+sourceSets.main.resources { srcDir 'src/generated/resources' }
+
+repositories {
+    // LWJGL shaderc/spvc 工件走 Maven Central（版本死锁：与 LWJGL 3.3.1 同版，版本约束实测）
+    mavenCentral()
+}
+
+// P1b：shaderc/spvc 必须走 JarJar——Forge ModuleClassLoader 看不到 implementation/runtimeOnly
+// 依赖（dev runClient 实测 NoClassDefFoundError）；jarJar 内嵌为模块，native jar 同挂 classpath 资源可见。
+jarJar {
+    enable()
+}
+
+// jarJar 配置级排除 org.lwjgl:lwjgl 传递依赖（jarJar 桶里只有本项目加的依赖，安全；
+// minecraftLibrary 不能用配置级排除——FG 把 MC 版本清单的 lwjgl 也装在这个桶里，
+// 配置级排除会把 MC 自己的 lwjgl 剥掉导致编译缺 org.lwjgl.system）
+configurations.named('jarJar') { exclude group: 'org.lwjgl', module: 'lwjgl' }
+
+// prod natives 打包：dylib 扁平化进 -all.jar /natives/lwjgl/（PomShaderChain.ensureNatives 消费）
+def extractLwjglNatives = tasks.register('extractLwjglNatives', Copy) {
+    def nativesCfg = configurations.detachedConfiguration(
+            dependencies.create('org.lwjgl:lwjgl-shaderc:3.3.1:natives-macos-arm64'),
+            dependencies.create('org.lwjgl:lwjgl-spvc:3.3.1:natives-macos-arm64'))
+    from({ nativesCfg.collect { zipTree(it) } }) {
+        include 'macos/arm64/org/lwjgl/**/*.dylib'
+        eachFile { it.path = 'natives/lwjgl/' + it.name }
+        includeEmptyDirs = false
+    }
+    into layout.buildDirectory.dir('lwjglNatives')
+}
+// 构建印章：git sha+dirty → manifest(Forge 版本列表/debug.log 可核)
+//   + pom-build.properties(运行时 POM_BUILD markKV) ——产物命名规则：
+//   -all.jar 文件名恒稳（deploy 投递 mods/pixelonmetal.jar），
+//   版本判别走双通道，防 I-24 旧件静默生效再演。
+def pomGitSha = {
+    def out = new ByteArrayOutputStream()
+    exec { commandLine 'git', 'rev-parse', '--short', 'HEAD'; standardOutput = out }
+    def st = new ByteArrayOutputStream()
+    exec { commandLine 'git', 'status', '--porcelain'; standardOutput = st }
+    out.toString().trim() + (st.toString().trim() ? '-dirty' : '')
+}
+
+def genBuildInfo = tasks.register('genBuildInfo') {
+    def f = layout.buildDirectory.file('generated/buildInfo/pom-build.properties')
+    outputs.file(f)
+    outputs.upToDateWhen { false }   // sha/dirty 每次构建重算，防 UP-TO-DATE 陈章
+    doLast {
+        f.get().asFile.with { parentFile.mkdirs(); it.text = "sha=${pomGitSha()}\nts=${System.currentTimeMillis()}\n" }
+    }
+}
+tasks.named('processResources') {
+    dependsOn genBuildInfo
+    from(layout.buildDirectory.dir('generated/buildInfo'))
+}
+
+tasks.named('jarJar') {
+    dependsOn extractLwjglNatives
+    from(layout.buildDirectory.dir('lwjglNatives'))
+    manifest { attributes 'Implementation-Version': "${mod_version}+${pomGitSha()}" }
+}
+
+// P2/m2b：手工 refmap 生成（MixinGradle 0.7 不给 FG6 喂 AP——实测不产 refmap。
+// 输入=createMcpToSrg 的 output.tsrg；生成器=tools/gen_refmap.py 扫注解字面值）
+def genRefmap = tasks.register('genRefmap', Exec) {
+    dependsOn 'createMcpToSrg'
+    def out = layout.buildDirectory.file('generated/refmap/pixelonmetal.mixins.refmap.json')
+    inputs.files("${rootDir}/tools/gen_refmap.py",
+                 layout.buildDirectory.file('createMcpToSrg/output.tsrg'))
+    inputs.dir('src/main/java/com/pixelonmetal/mixin')
+    outputs.file(out)
+    commandLine 'uv', 'run', "${rootDir}/tools/gen_refmap.py", out.get().asFile.absolutePath
+}
+tasks.named('processResources') {
+    dependsOn genRefmap
+    from(layout.buildDirectory.dir('generated/refmap'))
+}
+
+dependencies {
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+    // P1b shader 链：GLSL→SPIR-V（shaderc）→MSL（SPIRV-Cross）
+    // 依赖配置拆分（dev runClient 两轮实测定稿）：
+    //   implementation = 编译期；minecraftLibrary = dev 挂 MC classpath（implementation 进不了
+    //   Forge 模块类加载器 → NoClassDefFoundError）；jarJar = prod jar 内嵌 + dev 模块路径；
+    //   natives dev 走 runtimeOnly 抽取 / prod 走 jarJar 资源。
+    // 注意：必须排 org.lwjgl:lwjgl 传递依赖——MC 已自带 3.3.1，重复上模块路径
+    // Duplicate key 崩（实测）/ jarJar 会把它内嵌（实测）。配置级排除见 dependencies 块外。
+    def noLwjgl = { exclude group: 'org.lwjgl', module: 'lwjgl' }
+    implementation("org.lwjgl:lwjgl-shaderc:3.3.1", noLwjgl)
+    implementation("org.lwjgl:lwjgl-spvc:3.3.1", noLwjgl)
+    minecraftLibrary("org.lwjgl:lwjgl-shaderc:3.3.1", noLwjgl)
+    minecraftLibrary("org.lwjgl:lwjgl-spvc:3.3.1", noLwjgl)
+    minecraftLibrary("org.lwjgl:lwjgl-shaderc:3.3.1:natives-macos-arm64", noLwjgl)
+    minecraftLibrary("org.lwjgl:lwjgl-spvc:3.3.1:natives-macos-arm64", noLwjgl)
+    runtimeOnly "org.lwjgl:lwjgl-shaderc:3.3.1:natives-macos-arm64"
+    runtimeOnly "org.lwjgl:lwjgl-spvc:3.3.1:natives-macos-arm64"
+    jarJar("org.lwjgl:lwjgl-shaderc:[3.3.1,3.3.2)", noLwjgl)
+    jarJar("org.lwjgl:lwjgl-spvc:[3.3.1,3.3.2)", noLwjgl)
+    // natives 不走 jarJar：FG6 对 classifier 依赖只写 metadata 不嵌实体（实测），
+    // 改为 extractLwjglNatives 任务把 dylib 直接打进 -all.jar /natives/lwjgl/，
+    // 运行时 PomShaderChain.ensureNatives 抽取 System.load。
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+    // P2/m2：Embeddium compat 层编译期类型面——jar 引用工作区外 _external/
+    // （游戏文件不复制进仓库）。缺 jar 时 compat/* 源不参与编译由源码守护。
+    def embJar = file("${rootDir}/../_external/embeddium-0.3.31+mc1.20.1.jar")
+    if (embJar.exists()) {
+        compileOnly files(embJar)
+        testImplementation files(embJar)
+    } else {
+        logger.warn("[pixelonmetal] embeddium jar missing at ${embJar} — compat sources may fail")
+    }
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    var replaceProperties = [
+            minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,
+            forge_version: forge_version, forge_version_range: forge_version_range,
+            loader_version_range: loader_version_range,
+            mod_id: mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version,
+            mod_description: mod_description
+    ]
+    inputs.properties replaceProperties
+
+    filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
+        expand replaceProperties + [project: project]
+    }
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 17
+}
+
+test {
+    useJUnitPlatform()
+    testLogging { events 'passed', 'failed', 'skipped' }
+    // -Dpom.test.shaders=<dir> 透传：vanilla shader 全量 sweep 测试用（缺省跳过该测试）
+    systemProperty 'pom.test.shaders', System.getProperty('pom.test.shaders') ?: ''
+}
+
+jar {
+    manifest {
+        attributes([
+            'MixinConfigs': 'pixelonmetal.mixins.json',
+            'Specification-Title'   : mod_id,
+            'Specification-Version' : '1',
+            'Implementation-Title'  : project.name,
+            'Implementation-Version': project.jar.archiveVersion
+        ])
+    }
+}

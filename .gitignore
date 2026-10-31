@@ -11,3 +11,17 @@ spike/src/main/resources/natives/
 
 # vendor 外部源码快照（tools/fetch_vendor.sh 按 vendor.lock 复现，不入库）
 vendor/
+
+# mod 构建产物
+mod/build/
+mod/run/
+mod/src/main/resources/natives/
+mod/src/generated/
+mod/logs/
+inspections/
+.idea/
+vendor/
+
+# Python 缓存（工具脚本 import 副产物）
+__pycache__/
+*.pyc

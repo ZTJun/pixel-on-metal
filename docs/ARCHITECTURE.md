@@ -31,7 +31,7 @@
 │  a) metal-jvm：FFM→ObjC（MTL* 对象包装，520 类）                │
 │  b) com.prisma.mtl/objc：同思路 vendor 进 mod 源码               │
 │  c) Swift 扁平 C ABI（@_cdecl metallum_*）+ FFM downcall         │
-│     + 29 个 MTL* 枚举/句柄类                                    │
+│     + 27 个 MTL* 枚举/句柄类                                    │
 └──────────────┬───────────────────────────────────────────────┘
                ▼
         Metal.framework / CAMetalLayer / MetalFX
@@ -74,11 +74,13 @@ net.minecraft.** / com.mojang.blaze3d.** 全体调用方（~83 文件）
    RenderSystem  （137 方法：recordRenderCall 线程分派、断言、投影矩阵、初始化）
         │  内部转：
         ▼
-   GlStateManager （121 方法、97 GL 调用点；影子状态 + _gl* 包装）
+   GlStateManager （121 方法、97 GL 调用点；影子状态 + _gl* 包装——裸 GL 文件#1）
    GLX            （glfw 初始化、GL 能力/版本探测、9 处 GLFW 调用）
    GlConst        （GL 常量影子表）
    GlDebug        （KHR_debug 回调——裸 GL 文件#2）
    TimerQuery     （GL32 timer query——裸 GL 文件#3）
+                  （口径注：本处按"直调 org.lwjgl.opengl.GL*"计 3 文件；
+                   facade-gl-surface.md 按 GL import 含 GLX 变体计 4）
         │
         ▼
    org.lwjgl.opengl.GL* / GLFW → liblwjgl_opengl.dylib → Apple OpenGL.framework (4.1 冻结)
@@ -106,8 +108,9 @@ net.minecraft.** / com.mojang.blaze3d.** 全体调用方（~83 文件）
    `fml.earlyprogresswindow=false` 可关掉早期 GL 窗口。
 4. **着色器链完整**：LWJGL 自带 `lwjgl-shaderc`（GLSL→SPIR-V）+ `lwjgl-spvc`
    （SPIR-V→MSL）；上游 `MetalCrossShaderCompiler`/`MetalUniversal` 的 SPIRV-Cross
-   参数配置（MSL4.0/FLIP_VERTEX_Y/TEXTURE_BUFFER_NATIVE/DECORATION_BINDING/
-   资源重映射/point_size builtin）可直接照搬；Iris 分支的
+   参数配置（FLIP_VERTEX_Y/TEXTURE_BUFFER_NATIVE/DECORATION_BINDING/
+   资源重映射/point_size builtin；MSL 档按 D25 锁 3.0，INC-42 编码已修）
+   为参照；Iris 分支的
    `iris-metal-opengl-semantic-matrix.json` 是 GL→MSL 语义映射的现成参照。
 5. **窗口桥有先例**：fork 已演示 `glfwGetCocoaWindow→NSView→CAMetalLayer` 路线
    （`GLFW_NO_API` 创建窗口，Metal 层挂 NSView）；Java 侧只需 AppKit 少量 FFI。
@@ -166,3 +169,99 @@ LevelRenderer 逐段 + Embeddium/Oculus 决策。
 3. 最小 spike：Forge mod 注入 Window 创建 + 替换 clear/present 路径 →
    CAMetalLayer 上呈现纯色帧（证明桥+生命周期可行）
 4. 再决定 A/B 路径与 Embeddium/Oculus 取舍
+
+## 7. As-built 落地架构（P0-P1 实测态，2026-10-27）
+
+§5 的草图与落地后的实际形态对照如下——本节是「现在真的长这样」的图。
+
+### 7.1 Java 侧包结构（`com.pixelonmetal`）
+
+```
+PixelOnMetal / PomConfig          ← mod 入口 + -Dpom.* 门控（backend/gl/selftest/
+                                     watermark/dumpframes/exitafter/attach.fail/natives）
+bridge/    PomBridge              ← JNI 薄层（camelCase 符号；dylib 三级加载：
+                                     pom.natives.dir > jar 抽取 > loadLibrary）
+           PomHandles/PomNativeException
+facade/    PomFacade              ← GL 门面影子状态中枢（纹理/缓冲/FBO 注册表、
+                                     clear/viewport/scissor/blend 影子、UPLOADS、
+                                     惰性物化 resolveTex/resolveBuf）
+           PomDrawEngine          ← draw 下发：懒 cb（一帧一个）/单活 encoder/
+                                     pass 决策（LOAD/CLEAR 快照消费）/pipelineKey/
+                                     fan→索引展开/drawSkip 分类计数
+           PomStats               ← POM_STATE 打点与统计
+backend/   PomBuffer/Texture/Framebuffer + Registry   ← GL id→native handle 记录族
+           PomVertexArray         ← VAO 影子→vtxDesc（属性槽=数组序，fmt=0 占位）
+           PomPipelineCache       ← (vfn,ffn,blendDesc,vtxDesc,colorFmt,depthFmt)→RPS
+           PomMtl                 ← GL→MTL 枚举映射 + §E2a 位打包
+           PomUploadQueue         ← 上传保序：enqueue 拷出自持 → staging ring(RING=4,
+                                     槽按 cb 推进)→pomBlitCopyBufTo{Tex,Buf} 落 cb
+shader/    PomShaderChain         ← GLSL→shaderc(SPIR-V)→spvc(MSL) 全链
+           PomGlslTransform       ← moj_import 内联（quoted/angle 双轨）+#version
+           PomPrograms            ← 程序物化/缓存/释放（shaderDir 参数化）
+           PomProgram/PomUboLayout/PomUboShadow ← uniform schema/std140 打包/UBO 影子
+mixin/     PomMixinPlugin         ← 条件注入（backend=gl 全拒/noapi 族门控）
+           GlStateManagerMixin    ← facade 105/105 拦截壳（含 _upload 复原、
+                                     pixelStore 影子、diffuse 放行——纯 Java 不吞）
+           RenderSystemMixin      ← flipFrame→Metal present；shader 状态通路
+           ShaderInstanceMixin / EffectInstanceMixin ← ctor TAIL 物化程序
+                                     （core=shaders/core/，fjn=shaders/program/）
+           WindowNoApiMixin       ← GLFW_NO_API 窗口 + CAMetalLayer 挂载点
+           GlDebugMixin/TimerQueryMixin ← KHR_debug/timer query stub
+surface/   PomPresentLoop         ← RenderSystem.flipFrame 接管：encEnd→pomPresent
+                                     →commit→复位；watermark 在 srcTex 角落 pass
+           PomSurface             ← CAMetalLayer/device/queue 挂载与查询
+diag/      PomSelfTest/PomState   ← 自检（tex→clear→readback 均值断言）+标记发射
+```
+
+### 7.2 native 侧（libpom.dylib，Swift 扁平 C ABI）
+
+```
+pom.swift      ← 设备/队列/句柄表（pomObj 解析）/错误传播（lastError）
+surface.swift  ← CAMetalLayer attach/drawable/present/dump 诊断（alpha=0xFF）
+pipeline.swift ← RPS/DSS/sampler/vtxDesc 工厂（位段解码在 Java→packed long）
+encoder.swift  ← cmdBegin/rpeBegin/blitBegin/drawIndexed/blitCopy*/encEnd
+libpom.swift   ← tex/buf 资源工厂（pomTexCreate/pomBufCreate/pomBufContents）+
+                 上传入口（pomTexUploadRegion/pomBufUpload——现为 staging 写入侧）
+```
+
+### 7.3 与 §5 草图的差异记录
+
+- `shaders.*` → 实际包名 `shader/*`（无 s）；`compat.embeddium` 已建为
+  `mixin/embeddium/`+`compat/PomGl*`（m2a 已落地，p2-integration-plan §m2a）；
+- 新增 `facade/`（门面+draw 引擎）与 `surface/`（呈现环）两个包——草图未预测；
+- natives 打包：草图写 `natives/macos-arm64/`，实际 `natives/libpom.dylib` +
+  `natives/lwjgl/{libshaderc,libspirv-cross}.dylib`（jarJar classifier 不嵌实体，
+  改自 jar 携带 + System.load）；
+- UBO 走「匿名 uniform block 打包」而非逐 uniform setBytes——shader 链的关键
+  设计收敛点（docs/research/uniform-strategies.md）。
+
+### 7.4 帧生命周期时序（as-built）
+
+```
+帧开始（首个 draw/upload/attach 需求）
+  → PomDrawEngine.ensureCommandBuffer：pomCmdBegin → UPLOADS.flush(cb)
+    （staging→blit 编码在 cb 头部，先于一切 pass）
+draw：
+  → pendingClear 快照消费（per-FBO 表）→ pomPassDescCreate → pomRpeBegin
+  → pushTextures（vertex+fragment 双侧 setTexture/setSampler）
+  → PomPrograms.flush（UBO→buffer(29) v/f 双侧）
+  → pipeline 变体命中（PomPipelineCache）→ pomRpeDrawIndexed
+  → drawFbo 切换/新 clear/blit 需求 → endEncoder → 下一 draw 懒开 pass
+帧尾：RenderSystem.flipFrame → PomPresentLoop
+  → endEncoder → pomPresent（screenTex→drawable，含 watermark pass）→ pomCmdCommit
+  → onCommitted 复位（cb/enc/passFbo/dirty 全清）
+```
+
+### 7.5 P2 增量（m1 共存底线，2026-10-27）
+
+- `mixin/embeddium/` compat 组：targets=字符串形式（编译期无 embeddium
+  依赖），`PomConfig.applyMixin` 按包名前缀 + `pom.compat.embeddium`
+  （auto=类路径资源探测）门控。
+- `mods.toml [mods."sodium:options"]`：m1 期 `mixin.core=false`
+  （Embeddium 渲染接管休眠，chunk 走 vanilla→facade）+
+  `context_creation=false` + `modcompat.brandonscore=false`；
+  `[[dependencies]]` embeddium `[0.3.31+mc1.20.1]` 单版本 pin
+  （MixinTaintDetector 合法化）。
+- shader 编译目标 MSL 3.0（D25）；m2-m5 见 `research/p2-integration-plan.md`。
+- P2-R1 跨 JNI 范围先验成惯例：新 ABI 入口首行钳/拒（uploadReject/
+  uploadStale/irange/scissor0/stencilDropped 计数器已入）。

@@ -1,0 +1,43 @@
+modLoader="javafml"
+loaderVersion="${loader_version_range}"
+license="${mod_license}"
+clientSideOnly=true
+
+[[mods]]
+modId="${mod_id}"
+version="${mod_version}"
+displayName="${mod_name}"
+description='''${mod_description}'''
+
+# P2/m2b：Embeddium core 恢复——m2a 中和面（15 文件 mixin + compat 替身层）
+# 已闭合 31 文件 LWJGL 直调审计。core 的 WorldRendererMixin 接管 chunk 渲染，
+# 其 GL 指令全部由 com.pixelonmetal.mixin.embeddium.* 中和/替换；
+# MinecraftClientMixin 帧围栏→PomDrawEngine A1 事件序号（cpuRenderAheadLimit
+# 真语义复活）。context_creation 仍关（消与 WindowNoApiMixin 双 @Redirect
+# 冲突+LateDriverScanner GL 探测链）。brandonscore 仍关（modcompat mixin
+# 调 SodiumWorldRenderer.instance() 在接管前序时序下不安全）。
+[mods."sodium:options"]
+    "mixin.workarounds.context_creation"=false
+    "mixin.modcompat.brandonscore"=false
+
+# taint 合法化：MixinTaintDetector 要求对 embeddium 的全部依赖声明
+# 为单版本区间（isDepSingleVersion：restriction 上下界相等）。
+[[dependencies.${mod_id}]]
+    modId="embeddium"
+    mandatory=false
+    type="OPTIONAL"
+    versionRange="[0.3.31+mc1.20.1]"
+    ordering="NONE"
+    side="CLIENT"
+
+# I-9：Forge 47 ModVersion 无 incompatible 类型（forgespi 7.0.1 接口验证），
+# 无法声明硬不兼容；此处仅声明关系+加载序（AFTER 保证其 config 先就绪）。
+# 语义守卫在运行时：PomPresentLoop.checkFlywheelBackend() 反射查实际 backend，
+# 非 flywheel:off 即醒目告警（-Dpom.flwguard=strict 可升级拒载）。
+[[dependencies.${mod_id}]]
+    modId="flywheel"
+    mandatory=false
+    type="OPTIONAL"
+    versionRange="[0,)"
+    ordering="AFTER"
+    side="CLIENT"

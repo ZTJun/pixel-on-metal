@@ -11,7 +11,7 @@
 
 | 层 | 职责 | Java 实现单元（建议） | Native 实现单元（建议） |
 |---|---|---|---|
-| **vanilla facade 层** | 把 blaze3d 的 GlStateManager/RenderSystem/GLX 影子状态机与 pipeline 对象（Window/RenderTarget/VertexBuffer/ShaderInstance…）重定向为 Metal 语义；1.20.1 无 SPI，挂点全部自造（mixin redirect/overwrite） | `com.pixelonmetal.facade.*`（GlStateManagerHook、RenderSystemHook、WindowHook、RenderTargetHook、VertexBufferHook、ShaderInstanceHook…）+ `com.pixelonmetal.backend.*`（PomDevice/PomCommandEncoder/PomRenderPass/PomPipelineCache/PomTexture/PomBuffer） | `PomBridge` 资源/编码器/pipeline JNI 组（见 §E） |
+| **vanilla facade 层** | 把 blaze3d 的 GlStateManager/RenderSystem/GLX 影子状态机与 pipeline 对象（Window/RenderTarget/VertexBuffer/ShaderInstance…）重定向为 Metal 语义；1.20.1 无 SPI，挂点全部自造（mixin redirect/overwrite） | `com.pixelonmetal.facade.*`（**as-built**：PomFacade=门面影子中枢、PomDrawEngine=draw 下发/encoder 生命周期、PomStats）+ `com.pixelonmetal.backend.*`（PomTexture/PomBuffer/PomFramebuffer 记录族+Registry、PomVertexArray、PomPipelineCache、PomMtl、PomUploadQueue）+ `mixin/*`（GlStateManagerMixin/RenderSystemMixin/WindowNoApiMixin/ShaderInstanceMixin/EffectInstanceMixin 等） | `PomBridge` 资源/编码器/pipeline JNI 组（见 §E） |
 | **Embeddium 设备层** | 实现 `gl/device/RenderDevice`+`CommandList`+`DrawCommandList` 契约并封堵 9 处旁路泄漏；chunk pipeline 的 mesh 编码/culler/MultiDrawBatch 填充逻辑全复用 | `com.pixelonmetal.compat.embeddium.*`（PomRenderDevice、PomCommandList、PomDrawCommandList、PomTessellation、PomBufferImpl、PomFence） | 复用同一 `PomBridge` ABI；multidraw 走单次跨境批量入口 |
 | **呈现层** | GLFW Cocoa 窗口 → CAMetalLayer 生命周期 + 帧末 present | `com.pixelonmetal.surface.*`（PomSurface/PomPresentLoop） | `pomAttachLayer` / `pomConfigureLayer` / `pomPresent`（参考 MetallumNative.swift:1485-1511,1513-1569） |
 
@@ -24,12 +24,12 @@
 
 | GL/facade 方法 | 语义 | Metal/JNI 映射 | 档位 | 备注/死角 |
 |---|---|---|---|---|
-| `_enableScissorTest/_disableScissorTest/_scissorBox` | scissor | `MTLScissorRect`，与 renderArea 求交（上游同法） | 必需 | Y 轴需翻转到 Metal 左上原点 |
+| `_enableScissorTest/_disableScissorTest/_scissorBox` | scissor | `MTLScissorRect`，与 renderArea 求交（上游同法） | 必需 | **D38/I-25 修订：fb=GL 底向存储，GL y=附件行号，恒等直传**——`th-y-h` 换算即双重翻转 bug |
 | `_enableDepthTest/_disableDepthTest/_depthFunc/_depthMask` | depth test/write | `MTLDepthStencilDescriptor`→`MTLDepthStencilState`（compare 8 值映射见 metallum MetalConversions.java:143-154） | 必需 | 烘进 depth state 缓存 |
 | `_enableBlend/_disableBlend/_blendFunc(Separate)/_blendEquation` +（GL 级补充）`glBlendColor` | blend | `MTLRenderPipelineColorAttachmentDescriptor` blend 字段；factor 15 值（MetalConversions.java:115-129）、op 5 值（:133-141） | 必需 | `_blendColor` 非 vanilla 方法（1.20.1 无）；constant 因子经 encoder `setBlendColor`（上游遗漏，见 §C⑩） |
 | `_enableCull/_disableCull` | cull（无 face 参数） | `MTLCullMode.Back` / `.None` | 必需 | vanilla 恒 back，winding 固定 |
 | `_polygonMode/_polygonOffset/_enablePolygonOffset/_disablePolygonOffset` | fill mode/depth bias | `MTLTriangleFillMode`；`setDepthBias(constant,slope,0)` | 可选 | vanilla 无 polygonMode 调用；wireframe 顺手可得 |
-| `_logicOp/_enableColorLogicOp/_disableColorLogicOp`（ColorLogicState，只用 OR_REVERSE） | 逻辑运算 | 无原生；shader 模拟（fragment invert） | 必需（模拟实现） | 见 §C③；Apple Silicon 依赖 programmable blending（`[[color(0)]]` 读 attachment），否则回退「copy attachment→texture→采样」；其余 15 个 LogicOp 值 → stub |
+| `_logicOp/_enableColorLogicOp/_disableColorLogicOp`（ColorLogicState，只用 OR_REVERSE） | 逻辑运算 | **已落地**（I-17/D37）：`PomLogicOp` MSL 变体——fragment 签名插 `[[color(0)]]` fetch 入参 + 16-op 全映射量化运算；`RpsKey` 第 8 元，生效时 blend enable 清零 | 必需（模拟实现） | Apple Silicon TBDR programmable blending；变体失败回退基础 ffn（logicOp.noVar）；私有 `logicOperation` 选择子 flag 不采纳 |
 | `_colorMask` | RGBA write mask | `MTLColorWriteMask` 位拼装（MU MTLColorWriteMask.java:22 from()） | 必需 | 烘进 pipeline descriptor |
 | `_stencilFunc/_stencilMask/_stencilOp/_enableStencil/_disableStencil`（:625 有 vanilla bug） | stencil | `MTLStencilDescriptor`×2 + `setStencilReferenceValue` | 可选 | 上游不完整（format 有、descriptor 无）→ 需自补；保留 vanilla bug 兼容性待核实 |
 | `_clearColor/_clearDepth/_clearStencil/_clear` | 独立 clear | 下一 render pass `loadAction=.clear` 物化；局部 clear 走全屏三角管线（MU Swift:1338-1483） | 必需 | 见 §C「clear 物化」 |
@@ -39,7 +39,7 @@
 
 | GL/facade 方法 | 语义 | Metal/JNI 映射 | 档位 | 备注/死角 |
 |---|---|---|---|---|
-| `_activeTexture` | 影子纹理单元（12 单元 Sampler0-11） | Java 侧影子索引 → `setFragmentTexture(index)` | 必需 | 单元数 12 → MTL texture slot 0-11 |
+| `_activeTexture` | 影子纹理单元（**16 单元** Sampler0-15，P1e/INC-37 扩） | Java 侧影子索引 → `setFragmentTexture(index)` | 必需 | 单元数 16 → MTL texture slot 0-15 |
 | `_bindTexture`（固定 TEXTURE_2D） | 绑定到当前单元 | 句柄→MTLTexture 表查询，延迟到 draw 时提交 | 必需 | 与 activeTexture 合成 (unit→texture) 表 |
 | `_genTexture/_deleteTexture` | 句柄分配 | `pomTexCreate` 返回 u64 handle / `pomRelease` | 必需 | handle 模型见 §E |
 | `_texParameter(i/f)`（4 pname：min/mag/wrap_s/wrap_t） | wrap/filter | `MTLSamplerDescriptor`（MinMag/AddressMode .from() 映射） | 必需 | anisotropy/border 待核实；参数变化→sampler 变体缓存 |
@@ -115,7 +115,7 @@
 | 帧循环 | recordRenderCall/replayQueue/pollEvents/`flipFrame`/limitDisplayFPS/isFrozenAtPollEvents | replay 队列保留；`flipFrame`→ BufferBuilder.clear → end current pass → `pomPresent` → `commit` → poll（复刻 vanilla clear→swap→poll 顺序） | 必需 | glfwSwapBuffers 整步被 present 替代；FPS 限制走 `pomConfigureLayer` presentMode/displaySyncEnabled |
 | 初始化 | initBackendSystem/initRenderer/getCapsString/setupDefaultState/maxSupportedTextureSize/renderCrosshair | `pomCreateDevice`+`pomCreateQueue`；caps 串改 Metal 描述；proxy 探测改能力表 | 必需 | GLX._initGlfw/_init 同组处理 |
 | 状态委托 | ~40 个直通 GlStateManager | 随 B1-B8 组同映射 | 必需 | 逐方法不重列 |
-| Shader 影子 | fog(start/end/color/shape)/setShaderLights/setShaderColor/setShader(+Instance)/setShaderTexture(12 单元)/setShaderGameTime/lineWidth | uniform 快照 → draw 时打包上传；lineWidth 仅是 uniform | 必需 | setShader=切 pipeline |
+| Shader 影子 | fog(start/end/color/shape)/setShaderLights/setShaderColor/setShader(+Instance)/setShaderTexture(16 单元)/setShaderGameTime/lineWidth | uniform 快照 → draw 时打包上传；lineWidth 仅是 uniform | 必需 | setShader=切 pipeline |
 | 矩阵 | setProjectionMatrix(+VertexSorting)/setInverseViewRotationMatrix/setTextureMatrix/applyModelViewMatrix/backupProjectionMatrix/getters | 影子矩阵 → uniform 打包；**clip-z 重映射在此或 shader 端实现**（见 §C①） | 必需 | |
 | 资源委托 | glBindBuffer/glBindVertexArray/glBufferData/glDelete*/glGen*/glUniform*(Supplier/Consumer 包装) | 同 B3/B5 | 必需 | |
 | 杂项 | setupOverlayColor/runAsFancy(Deprecated)/defaultBlendFunc/renderThreadTesselator | 直通/保留 | stub~必需 | defaultBlendFunc→默认 blend descriptor |
@@ -158,19 +158,19 @@
 |---|---|---|---|---|
 | 1 | clip-z（GL[-1,1] vs Metal[0,1]） | 上游仅 SPVC FLIP_VERTEX_Y 解决 V 翻转，z 未处理（metal-api-surface.md §4、facade §6①） | **实现**：MSL 端 vertex epilogue 注入 `z=w*0.5+z*0.5`（或投影矩阵预乘），与 Y 翻转同点处理 | vanilla 投影矩阵按 GL 构造，z 不 remap 深度全错 |
 | 2 | triangle fan | MU Swift 重索引展开（MetallumNative.swift:334-378 `writeIndexedTriangleFanIndices`、:1303-1336 `drawIndexedPrimitivesTriangleFan`）；Java 哨兵 TriangleFan(5L)（MTLPrimitiveType.java:13,28）；metallum 直接重索引（MetalConversions.java:163-165）；fan×multiDraw/indirect 抛异常（MetalRenderPass.java:237-239,265-267） | **实现**：非索引 draw 瞬时生成 (0,i+1,i+2) 索引；索引 draw 借 Swift 展开函数；chunk multidraw 路径不接收 fan（上层无此组合） | vertex 用量少（clouds/debug），CPU/GPU 展开皆可 |
-| 3 | logicOp OR_REVERSE | 上游无痕迹；16 值 LogicOp 只用 OR_REVERSE | **模拟**：fragment shader 对 attachment 先读后写的 invert 管线；其余 15 值报错/stub | Metal 无逻辑 op；使用面窄（选择框类高亮） |
+| 3 | logicOp（16 值，实际只用 OR_REVERSE） | 上游无痕迹 | **已落地**（D37/I-17）：`PomLogicOp` fb-fetch——`[[color(0)]]` 入参 + 16-op 全映射 `uint4` 量化表达式；私有 `logicOperation` flag 否决 | Metal 无公开逻辑 op；使用面窄（选择框类高亮） |
 | 4 | glDrawPixels | 上游无痕迹（core 名义非法） | **实现**：staging buffer→`copyBufferToTexture` | NativeImage.drawPixels 唯一调用，路径短 |
 | 5 | 裸 long 地址传输（texSubImage/readPixels/getTexImage） | 上游 FFM MemorySegment；本项目 JNI 直接传 `jlong` 地址→`UnsafeRawPointer` | **实现**：`pom*FromPtr`/`pom*ToPtr` 形态 ABI；LWJGL 侧地址经 `MemoryUtil.memAddress` | Java 17 无 FFM，裸地址是唯一零拷贝通路 |
 | 6 | luminance 格式（LUMINANCE=R8、LUMINANCE_ALPHA=RG8） | MTLTextureView swizzle 能力存在（metal-jvm MTLTextureSwizzle） | **实现**：R8→swizzle(r,r,r,1) texture view；RG8→(r,r,r,g)；或 shader 采样重排 | shader 采样语义 L=(l,l,l,1)，单靠格式映射不够 |
 | 7 | FBO read/draw 分离（36160/36008/36009） | RenderTarget.bindRead/bindWrite 分离槽 | **实现**：Java 侧双槽影子；blit 时 read 槽作 src、draw 槽作 dst | copyDepthFrom/截图依赖正确分流 |
-| 8 | 纹理单元绑定（12 单元影子） | Sampler0-11→MTL texture slot 0-11 | **实现**：unit→(texture,sampler) 影子表，draw 时一次性 setFragmentTexture×n | 与 GL 语义 1:1 |
-| 9 | stencil | 上游 format 支持但无 MTLStencilDescriptor（不完整，metal-api-surface.md §4） | **实现（自补）**：MTLDepthStencilDescriptor.front/backStencil + setStencilReferenceValue；格式升 Depth32Float_Stencil8 | vanilla stencil 三件套在用（:625 bug 语义保留待核实） |
+| 8 | 纹理单元绑定（12 单元影子） | Sampler0-11→MTL texture slot 0-11 | **实现**：unit→(texture,sampler) 影子表，draw 时一次性 setFragmentTexture×n（**P1e 修订：影子扩至 16 单元**，GL_MAX_TEXTURE_IMAGE_UNITS/Sampler0-15） | 与 GL 语义 1:1 |
+| 9 | stencil | 上游 format 支持但无 MTLStencilDescriptor（不完整，metal-api-surface.md §4） | **实现（自补）**：MTLDepthStencilDescriptor.front/backStencil + setStencilReferenceValue；格式升 Depth32Float_Stencil8 | vanilla stencil 三件套在用（:625 bug 语义保留待核实）；**P2 修订（D30）**：当前 DS 格式作 depth 附件会触发 Metal「DS 格式须同纹理 stencil 附件」校验——`glToMtlFormat` 降级 DEPTH_STENCIL→depth32Float + `stencilDropped` 计数；真 stencil 物化（pomPassSetStencil ABI + RpsKey.stencilFmt）留 P2-C1 |
 | 10 | constant blend color | 映射存在但缺 `setBlendColor`（疑上游 bug，metal-api-surface.md §4） | **实现**：`pomRpeSetBlendColor(enc,r,g,b,a)` 直调 `setBlendColorRed:green:blue:alpha:` | 补上游遗漏，成本一行 |
 | 11 | occlusion/timer query | CPU 假实现 nanoTime（MetalGpuQueryPool.java:11-49 OptionalLong 池）；MTLCounter/VisibilityResult 可做真 | **stub**（CPU 假实现），后期用 MTLCounter 补真 | 仅喂 gpuUtilization 遥测，无正确性依赖 |
 | 12 | 独立 glClear 物化 | 延迟为下一 pass loadAction=.clear；局部 clear 走全屏三角管线（metallum MetalCommandEncoder.java:350-399,697-722；MU Swift:1338-1483 已核验 clearColorDepthTexturesRegion+clearDraw） | **实现**：同双路径——pass 边界 clear 物化 + 中途 clear 用预编译 clear pipeline | Metal 无独立 clear 命令 |
 | 13 | polygon offset | `setDepthBias(constant,slope,0)` | **实现** | 1:1 |
 | 14 | 多视口 | 单视口恒 (0,0,w,h,0,1) | **实现**：恒全幅 viewport | vanilla 只用单视口 |
-| 15 | scissor | MTLScissorRect 与 renderArea 求交 | **实现**：同上 + Y 翻转 | encoder 级设置 |
+| 15 | scissor | MTLScissorRect 与 renderArea 求交 | **实现**：同上，**D38/I-25 修订为恒等直传**（GL 底向 y=附件行号，无翻转） | encoder 级设置 |
 | 附 | polygonMode(GL_LINE 填充) | PolygonMode.WIREFRAME→MTLTriangleFillMode.Lines | **可选**（顺手可开 wireframe） | vanilla 无调用 |
 | 附 | lineWidth>1/GS/transform feedback/primitive restart | 上游不支持无仿真 | **stub**：lineWidth 仅 uniform；其余报错 | 无调用面 |
 
@@ -244,15 +244,43 @@
 | device/queue | `long pomCreateDevice()` `long pomCreateQueue(long dev)` | MTLCreateSystemDefaultDevice / makeCommandQueue |
 | cmd buffer | `long pomCmdBegin(long queue)` `void pomCmdCommit(long cb)` `int pomCmdStatus(long cb)` | MTLCommandBuffer 生命周期 |
 | render pass | `long pomPassDescCreate()` `void pomPassSetColor(long pd,int i,long tex,int load,int store,double r,g,b,a)` `void pomPassSetDepth(...)` `long pomRpeBegin(long cb,long pd)` `void pomEncEnd(long enc)` | MTLRenderPassDescriptor + encoder |
-| blit | `long pomBlitBegin(long cb)` `void pomBlitCopyTexToBuf(long srcTex,int level,...)/BufToTex(long dstTex,int level,...)/TexToTex(...)` | MTLBlitCommandEncoder（tex 端均带 level） |
-| resource | `long pomTexCreate(long dev,int fmt,int w,int h,int mipLevels,int samples,int usage)` `void pomTexUploadRegion(long tex,int level,int x,y,w,h,long ptr,int stride)` `long pomTexReadback(long tex,int level)`（返 staging buf 句柄） `int pomDebugDumpTex(long tex,String path)`（getBytes→PNG） `long pomBufCreate(long dev,long size,int options)` `long pomBufContents(long buf)` `void pomRelease(long h)` | MTLTexture（mip 链按 mipLevels 建）/MTLBuffer；readback/dump 为自检通道 |
-| pipeline | `long pomLibCreate(long dev,String msl)` `long pomFnCreate(long lib,String name)` `long pomRpsCreate(long dev,long vfn,long ffn,long blendDescPacked,long vtxDescPacked)` `long pomDssCreate(long dev,int cmp,boolean wr,long stencilPacked)` `long pomSamplerCreate(long dev,int min,int mag,int addr)` | MTLLibrary/Function/RenderPipelineState/DepthStencilState/Sampler |
-| encoder ops | `pomRpeSetPipeline/SetDss/SetVertexBuffer/SetFragmentTexture/SetVertexBytes/SetFragmentBytes/SetViewport/SetScissor/SetBlendColor/SetDepthBias/SetFillMode` | encoder setters |
+| blit | `long pomBlitBegin(long cb)` `void pomBlitCopyTexToBuf(long srcTex,int level,...)/BufToTex(long dstTex,int level,int dstX,int dstY,...)/TexToTex(...)` `void pomBlitCopyBufToBuf(long src,long dst,long srcOff,long dstOff,long size)` `void pomBufUpload(long buf,long ptr,long size,long offset)` | MTLBlitCommandEncoder（tex 端均带 level）；**dst origin 必带**（texSubImage2D offset，R2 修正） |
+| resource | `long pomTexCreate(long dev,int fmt,int w,int h,int mipLevels,int samples,int usage)` `void pomTexUploadRegion(long tex,int level,int x,y,w,h,long ptr,int stride)`（**B4 修订：改 staging-blit 入队**，当帧 cb 内 flush 保序） `long pomTexCreateView(long tex,int newFmt,int swR,int swG,int swB,int swA)`（swizzle=MTLTextureSwizzle raw，-1=保原通道；luminance→rgba swizzle view） `long pomTexReadback(long queue,long tex,int level)`（返 staging buf 句柄；queue 必传调用方队列——同队列提交保证在先 cb 有序，跨队列无序竞态） `int pomDebugDumpTex(long queue,long tex,String path)`（getBytes→PNG，同 queue 约束） `long pomBufCreate(long dev,long size,int options)` `long pomBufContents(long buf)` `void pomRelease(long h)` | MTLTexture（mip 链按 mipLevels 建）/MTLBuffer；readback/dump 为自检通道 |
+| pipeline | `long pomLibCreate(long dev,String msl)` `long pomFnCreate(long lib,String name)` `long pomRpsCreate(long dev,long vfn,long ffn,long blendDescPacked,long vtxDescPacked,int colorFmt,int depthFmt,int stencilFmt)` `long pomDssCreate(long dev,int cmp,int wr,long stencilPacked)`（wr 用 int 不用 boolean——jboolean ABI 瑕疵） `long pomSamplerCreate(long dev,int min,int mag,int mip,int sAddr,int tAddr,int rAddr,float lodMin,float lodMax)`（**P1e 修订：单 addr→S/T/R 三独立槽**，GL WRAP_S≠WRAP_T 不塌缩）；`long pomVtxDescCreate(int attribCount,long attribsPtr,int layoutCount,long layoutsPtr)`（**P1c 定稿**，编码见 §E2a；返回 retained MTLVertexDescriptor 句柄，pomRelease 释放。vtxDescPacked 禁传小整数） | MTLLibrary/Function/RenderPipelineState（**B2 修订：附件格式进 key**）/DepthStencilState/Sampler（mipFilter+LOD clamp） |
+| encoder ops | `pomRpeSetPipeline/SetDss/SetVertexBuffer/SetFragmentBuffer/SetVertexTexture/SetVertexSampler/SetFragmentTexture/SetFragmentSampler/SetVertexBytes/SetFragmentBytes/SetViewport/SetScissor/SetBlendColor/SetDepthBias/SetFillMode/SetCullMode/SetFrontFacing` | encoder setters；**B1 补 vertex 纹理组、B3 slot 约定**：顶点流=buffer(0)、UBO=29（v/f 各一）、拆分流=1..27；索引缓冲走 drawIndexedPrimitives 实参不占参数表槽（R2 修正：28 槽语义作废） |
 | draw | `pomRpeDrawIndexed(enc,prim,indexType,indexBuf,indexOff,count)` `pomRpeMultiDrawIndexedFull(enc,prim,indexType,indexBuf,int[] params,int count)` `pomRpeDrawIndexedFan(enc,indexBuf,fanBuf,...)` | drawIndexedPrimitives / 批量（Swift:1219-1248）/ fan 展开（:1303-1336） |
 | clear 特例 | `pomCmdClearColorDepth(cb,colorTex,r,g,b,a,depthTex,depth,x,y,w,h)` | Swift:1338-1483 直借 |
 | sync | `long pomSharedEventCreate(long dev)` `void pomEventSignal(long cb,long ev,long v)` `long pomEventValue(long ev)` `void pomEventWait(long ev,long v)` `long pomFenceCreate(long dev)` `pomRpeUpdateFence/WaitFence` | MTLSharedEvent / MTLFence（Swift:1571-1594 形态） |
-| 呈现 | `long pomAttachLayer(long glfwWindow)` `void pomConfigureLayer(long layer,double w,double h,int presentMode)` `void pomLayerSetDisplaySync(long layer,boolean on)` `void pomPresent(long cb,long layer,long srcTex,long fence)` | :1485-1511/:1513-1569 直借（presentMode 还原 MU `immediatePresentMode` 参数）；limitDisplayFPS→`pomLayerSetDisplaySync`；present pass 可叠加 watermark 角标（自有 pipeline，存活消歧标记） |
+| 呈现 | `long pomAttachLayer(long glfwWindow,int mode)`（0=replace view.layer/NO_API；1=addSublayer/共存） `void pomConfigureLayer(long layer,double w,double h,int presentMode)` `void pomLayerSetDisplaySync(long layer,int on)`（jboolean→int，JNI ABI 规范） `void pomPresent(long cb,long layer,long srcTex,long fence)` `void pomSetWatermark(int on)` | :1485-1511/:1513-1569 直借（presentMode 还原 MU `immediatePresentMode` 参数）；limitDisplayFPS→`pomLayerSetDisplaySync`；present pass 可叠加 watermark 角标（自有 pipeline，存活消歧标记） |
 | 错误 | `int pomLastError()` `String pomLastErrorMessage()` | 线程局部错误槽 |
+
+### E2a. P1c 契约补遗（draw 路径定稿）
+
+**blendDescPacked 位布局**（pomRpsCreate 第 4 参，jlong）：
+
+| 位段 | 含义 | 取值 |
+|---|---|---|
+| [0] | blendEnabled | 0/1 |
+| [1:4] | srcRGB factor | MTLBlendFactor raw（0-14，CONSTANT_* 因子另有 encoder setBlendColor） |
+| [5:8] | dstRGB factor | 同上 |
+| [9:11] | color op | MTLBlendOperation raw（0-4） |
+| [12:15] | srcAlpha factor | MTLBlendFactor raw |
+| [16:19] | dstAlpha factor | 同上 |
+| [20:22] | alpha op | MTLBlendOperation raw |
+| [23:26] | writeMask | 契约层位序 red=1\|green=2\|blue=4\|alpha=8（全写=15；native 转译为 MTL ABGR raw 序） |
+| [27] | present 哨兵 | **复审修订**：恒 1——全零组合（blend 关+全 ZERO+writeMask 0）真实可达；无哨兵则 packed==0 撞「0=直通默认」吞 writeMask（audit S-6） |
+
+**VAO→vtxDesc 映射**（GL 语义→MTL）：GL `pointer`=属性在交错顶点内的字节偏移→MTL `attribute.offset`；GL `stride`=顶点字节宽→MTL `layout.stride`；`layout.offset=0`（buffer 绑定位移统一走 setVertexBuffer offset 参）；vanilla 顶点恒单 buffer → 全部 `bufferIndex=0`、单 layouts 项。GL type→MTLVertexFormat 照抄 MetalConversions.java:63-111（FLOAT→floatN、UBYTE_norm→uchar4Normalized、BYTE_norm→charN、SHORT 非归一→shortN+IPointer 整型属性）。enable/disable attrib → vtxDesc 变体 key 一员。
+
+**pipeline key**（PomPipelineCache 键）：`(vfn, ffn, blendDescPacked, vtxDescHandle, colorFmt, depthFmt, stencilFmt)` 七元组——vtxDescHandle 由 (enabled attribs + 各 attrib {format,offset,stride,bufferIndex}) 指纹先查 vtxDesc 缓存再物化。
+
+**encoder 生命周期**（P1c）：
+- PresentLoop 每帧 `pomCmdBegin` 后 `enc=0`；首个 `_glDrawElements`/`_glDrawArrays` 懒开 pass：passDesc color0=当前 drawFbo 附件（FBO0→screenTex），loadAction=挂起 clear 物化 ? clear+清色 : load；depth 附件同规则。
+- 后续 draw 复用同一 enc（pass 内多 draw 常态）；drawFbo 切换/挂起 blit → `pomEncEnd` 旧 enc + 新 pass。
+- `flipFrame`：`pomEncEnd(enc≠0)` → `pomPresent(cb,layer,screenTex,fence)` → `pomCmdCommit`（编码顺序 = draw…→present blit→commit）。
+- `PomFacade.currentEnc` = 当前 enc 句柄（0=无）——PomPrograms.flush UBO 下发与 draw 共用此口。
+
+**index/type 映射**：GL_UNSIGNED_SHORT→MTLIndexType.UInt16(0)；GL_UNSIGNED_INT→UInt32(1)；GL_UNSIGNED_BYTE→P1c 拒绝+warn（vanilla AutoStorageIndexBuffer 只用 SHORT/INT；byte 晋级 UInt16 入 P1e）。索引缓冲走 `pomRpeDrawIndexed` 实参，不占参数表槽。
 
 ### E3. 命令编码模式
 
@@ -279,6 +307,20 @@
 - `pomEventWait` 可阻塞渲染线程（等价 glClientWaitSync 语义，可接受）。
 - `glfwPollEvents` 保持原线程位置不动。
 
+### E7. P2 增补约定（m1 起生效）
+
+- **跨 JNI 范围先验惯例（P2-R1）**：每个新 ABI 入口的首行义务 = 对
+  (offset,size,level,region) 做 Java 侧钳制/拒传+计数；Metal 校验失败=
+  不可捕获 ObjC 异常=进程炸。已落点：texSubImage dst 对界、drawElements
+  `irange` 双检查（fan 前后）、blit 尺寸对界、scissor 空域 skip、
+  挂起上传 flush 再对界（orphan 后）。
+- **哨兵口径表（P2-E1 权威位）**：native jlong `0`=未物化/失败；Java
+  `-1`=永久失败哨兵（texCreate/materializeTex 返）；`dead` Stage=终态；
+  负 id=内部名空间（screenTexId 等）。混用项见 p2-robustness-guide §5。
+- **MSL 域锁**：PomShaderChain 编译目标 MSL 3.0（SPVC 30000，D25）。
+- **pom.sync=1**（待实现）：cb commit 后 waitUntilCompleted 金标准慢路径
+  开关——时序嫌疑排除器（ZINK_DEBUG=sync 范式，p2-debug-references §10）。
+
 ## F. Mekalus/Oculus 边界声明
 
 **不在本期 SPI 范围**（P4 独立工程，先保证「在 Metal 环境下不炸」）：
@@ -304,7 +346,7 @@
 
 | SPI 组 | 分期 |
 |---|---|
-| 呈现层（attachLayer/configureLayer/present/帧循环 flipFrame/Window ctor 改写） | **P0 呈现/surface** |
+| 呈现层（attachLayer/configureLayer/present/帧循环 flipFrame/Window ctor 改写） | **P0 呈现/surface** ✅ 已验收（2026-10-26，端到端验收 15/15） |
 | GlStateManager B1 光栅、B3 buffer/VAO、B6 顶点/drawElements、B7 查询（getString/Integer/Error/readPixels） | **P1 facade 后端** |
 | B2 纹理组、B4 FBO 组、B5 shader 组（含 GLSL→MSL 编译链） | **P1 facade 后端** |
 | RenderSystem B9 全部、GLX B10、对象级 B11（RenderTarget/VertexBuffer/VertexFormat/ShaderInstance/Uniform/NativeImage/AutoStorageIndexBuffer） | **P1 facade 后端** |
