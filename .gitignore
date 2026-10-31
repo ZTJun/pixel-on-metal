@@ -1,0 +1,13 @@
+# 构建产物
+build/
+.gradle/
+run/
+*.log
+.DS_Store
+# spike 构建输出
+spike/build/
+spike/run/
+spike/src/main/resources/natives/
+
+# vendor 外部源码快照（tools/fetch_vendor.sh 按 vendor.lock 复现，不入库）
+vendor/

@@ -1,0 +1,13 @@
+# vendor 复现清单（name|url|branch|sha）—— tools/fetch_vendor.sh 消费
+MetalUniversal|https://github.com/EternityQwQ/MetalUniversal.git|26.2-fabric|31b2d94c291a03b2873a8cd7f491e99679b76081
+MinecraftForge|https://github.com/MinecraftForge/MinecraftForge.git|1.20.x|243490d78001917c7e6ee6e94b45ef98776aa36f
+Prisma|https://github.com/ahlansantos/Prisma.git|26.3|492ed67b28e3b0e4586cf10b55d53d87242ffdd4
+SPIRV-Cross|https://github.com/KhronosGroup/SPIRV-Cross.git|main|300681bbcb8365a8d1eacdacdbdd0249bbf1d6b1
+VulkanMod|https://github.com/xCollateral/VulkanMod.git|dev|087ef24e58e5522dec5ccb44f279768786bfb6da
+embeddium|https://github.com/FiniteReality/embeddium.git|20.1/forge|dee0ebde6aea8b158613cd3b8ea5cdf0c1f6a9bf
+flywheel|https://github.com/Jozufozu/Flywheel.git|26.1.2/dev|a6f934dc348c69d084ced62d634b843650e2702c
+lwjgl3|https://github.com/LWJGL/lwjgl3.git|master|8adda2367a10f0283ba7ac27a2222fcf7fc67212
+mekalus|https://github.com/KostromDan/Mekalus.git|1.20.1-new-Mekalus|0d8a958d960a4fa45abaaa11a3c6750913141d35
+metal-jvm|https://github.com/kokodio/metal-jvm.git|main|ccb77899cf961a38b20424c08afb2ea83fe89aed
+metallum|https://github.com/kokodio/metallum.git|master|4da72f52a4d994efff39ce6f90b37f3a2ce66834
+oculus|https://github.com/Asek3/Oculus.git|1.20.1-new|b3b278134f719afe32ba8b6b5d3a93f052175afc
