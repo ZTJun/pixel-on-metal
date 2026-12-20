@@ -33,3 +33,7 @@ docs/       设计文档（架构、决策记录、第一性原理、flag 表、
 ## 状态
 
 研究/开发中，未发布可用构建。分支说明：`main` 为早期里程碑快照，`dev` 为当前进度快照。
+
+## 许可证
+
+本项目的自有代码和文档以 [MITNC-1.0](LICENSE) 授权。Gradle Wrapper 仍按 [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0) 授权，其他第三方材料继续适用各自的原许可证。
