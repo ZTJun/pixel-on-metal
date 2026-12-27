@@ -198,6 +198,11 @@ dependencies {
 }
 
 tasks.named('processResources', ProcessResources).configure {
+    from(rootProject.files('LICENSE', 'NOTICE')) { into 'META-INF' }
+    from(rootProject.file('licenses/renderer')) {
+        include 'Metallum.txt', 'MetalUniversal.txt'
+        into 'META-INF/licenses/renderer'
+    }
     var replaceProperties = [
             minecraft_version: minecraft_version, minecraft_version_range: minecraft_version_range,
             forge_version: forge_version, forge_version_range: forge_version_range,

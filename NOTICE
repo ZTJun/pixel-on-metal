@@ -48,3 +48,11 @@ Minecraft, Forge, LWJGL, Shaderc, SPIRV-Cross, external mods and development
 tools retain their respective terms. This source distribution does not
 include the game, those dependencies or compiled mod binaries. Check the
 notices and source obligations for any dependencies bundled in a build.
+
+2026-12-27 — Documentation and packaging update
+
+The README illustrates a later M1 prototype. Game and mod artwork shown in
+docs/images/ remains subject to the rights of its respective owners and is
+excluded from NCRL-1.0. Both builds now copy LICENSE and NOTICE into
+META-INF/. The mod build also includes the two renderer notices under
+META-INF/licenses/renderer/.
