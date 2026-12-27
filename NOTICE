@@ -28,3 +28,10 @@ The Gradle Wrapper (spike/gradlew, spike/gradlew.bat and spike/gradle/wrapper/)
 retains its upstream terms. See licenses/gradle/Apache-2.0.txt.
 Minecraft, Forge and external development tools remain subject to their
 respective terms. References to other projects do not license their code.
+
+2026-12-27 — Documentation and packaging update
+
+The README illustrates a later M1 prototype. Game and mod artwork shown in
+docs/images/ remains subject to the rights of its respective owners and is
+excluded from NCRL-1.0. The prototype build now copies LICENSE and NOTICE
+into META-INF/.

@@ -1,0 +1,3 @@
+/LICENSE -text -export-ignore -export-subst
+/NOTICE text eol=lf -export-ignore -export-subst
+/licenses/** -text -export-ignore -export-subst
