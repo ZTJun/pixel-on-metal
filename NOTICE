@@ -1,0 +1,30 @@
+Pixel on Metal
+Copyright (c) 2026 ZTJun
+SPDX-License-Identifier: LicenseRef-NCRL-1.0
+
+2026-12-27 — Adoption of the No Capture Reciprocal Library License 1.0
+
+Starting with the commit that introduces this NOTICE, ZTJun licenses the
+original contributions identified below under NCRL-1.0, to the extent
+ZTJun holds the necessary rights. See LICENSE for the controlling English
+text. This change updates licensing information and mod metadata only.
+Earlier grants remain in effect for copies obtained under them.
+
+AI use: check LICENSE sections 3-5 for model disclosure conditions before
+using this material in training, evaluation, inference or agent systems.
+
+Scope
+
+The covered material is ZTJun's original code, documentation and build
+configuration in spike/, docs/, tools/ and the project root.
+
+Exclusions and notices
+
+Separately licensed third-party material and contributions for which
+relicensing rights have not been established are excluded. Their original
+terms and attribution requirements continue to apply.
+
+The Gradle Wrapper (spike/gradlew, spike/gradlew.bat and spike/gradle/wrapper/)
+retains its upstream terms. See licenses/gradle/Apache-2.0.txt.
+Minecraft, Forge and external development tools remain subject to their
+respective terms. References to other projects do not license their code.
