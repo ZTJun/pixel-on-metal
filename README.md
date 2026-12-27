@@ -1,5 +1,9 @@
 # pixel-on-metal
 
+> **Source-available · [NCRL-1.0](LICENSE)** — Commercial linking is permitted subject to §2.
+>
+> **AI use:** Check §§3–5 before training, evaluation or runtime integration. Covered parties may have to publish affected model weights and inference code.
+
 > An experimental Metal rendering backend for Minecraft 1.20.1 (Forge), targeting Apple Silicon macOS — replaces the OpenGL render path via a Swift C-ABI + JNI bridge.
 > 实验性项目：在 MC 1.20.1 + Forge 47.4.0 环境下，将渲染路径从 OpenGL 移植到 Metal（Apple Silicon / macOS）。
 
@@ -33,3 +37,9 @@ docs/       设计文档（架构、决策记录、第一性原理、flag 表、
 ## 状态
 
 研究/开发中，未发布可用构建。分支说明：`main` 为早期里程碑快照，`dev` 为当前进度快照。
+
+## 许可证
+
+本项目有权授权的原创部分采用 [NCRL-1.0](LICENSE)（`LicenseRef-NCRL-1.0`，源码可见）。适用范围、第三方声明及排除项见 [NOTICE](NOTICE)。既有授权继续有效。
+
+分发时请保留许可全文和署名，标明实质改动及日期，并按第 2 条提供对应的完整可编辑源码和构建、安装材料。组合分发时还需满足替换或重新链接要求。未经相应授权的第三方材料不得纳入新许可。

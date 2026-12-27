@@ -1,0 +1,50 @@
+Pixel on Metal
+Copyright (c) 2026 ZTJun
+SPDX-License-Identifier: LicenseRef-NCRL-1.0
+
+2026-12-27 — Adoption of the No Capture Reciprocal Library License 1.0
+
+Starting with the commit that introduces this NOTICE, ZTJun licenses the
+original contributions identified below under NCRL-1.0, to the extent
+ZTJun holds the necessary rights. See LICENSE for the controlling English
+text. This change updates licensing information and mod metadata only.
+Earlier grants remain in effect for copies obtained under them.
+
+AI use: check LICENSE sections 3-5 for model disclosure conditions before
+using this material in training, evaluation, inference or agent systems.
+
+Scope
+
+The covered material is ZTJun's original code, documentation and build
+configuration in mod/, spike/, docs/, tools/ and the project root.
+
+Exclusions and notices
+
+Separately licensed third-party material and contributions for which
+relicensing rights have not been established are excluded. Their original
+terms and attribution requirements continue to apply.
+
+The Gradle Wrapper (gradlew, gradlew.bat and gradle/wrapper/ in the root
+and in spike/) retains its upstream terms. See licenses/gradle/Apache-2.0.txt.
+
+The following references are relative to mod/src/main/. The licence above
+does not cover upstream material in the referenced implementations:
+
+- java/com/pixelonmetal/backend/PomMtl.java, swift/surface.swift and
+  java/com/pixelonmetal/shader/PomShaderChain.java refer to Metal mappings,
+  presentation conventions and compiler settings from Metallum and
+  MetalUniversal. Their MIT notices are preserved in
+  licenses/renderer/Metallum.txt and licenses/renderer/MetalUniversal.txt.
+- The embedded shader text in java/com/pixelonmetal/compat/PomChunkProgram.java
+  is excluded pending clarification of its relationship to Embeddium's
+  chunk and fog shaders. Embeddium 0.3.31 is an external dependency. Its
+  shader code remains subject to LGPL-3.0-only, including any applicable
+  source obligations. See https://www.gnu.org/licenses/lgpl-3.0.html and
+  https://www.gnu.org/licenses/gpl-3.0.html.
+- The moj_import processing logic in java/com/pixelonmetal/shader/PomPrograms.java
+  is excluded pending clarification of the upstream expression involved.
+
+Minecraft, Forge, LWJGL, Shaderc, SPIRV-Cross, external mods and development
+tools retain their respective terms. This source distribution does not
+include the game, those dependencies or compiled mod binaries. Check the
+notices and source obligations for any dependencies bundled in a build.

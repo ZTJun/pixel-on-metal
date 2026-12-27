@@ -1,0 +1,256 @@
+No Capture Reciprocal Library License, version 1.0 (NCRL-1.0)
+SPDX-License-Identifier: LicenseRef-NCRL-1.0
+Source-available | Independent licence | English controlling text
+
+AI USE NOTICE: Before using this Library in model training or operation,
+check sections 3-5. Covered Parties may have to publish affected model
+weights and code. This summary does not alter the terms below.
+
+1. Scope and permission
+
+The Library consists of the material its rights holders expressly place
+under this version, including modifications of that material distributed
+under section 2. A modification includes a translation or adaptation of
+protected expression. An independent program using an interface, a work
+merely packaged alongside the Library, and separately licensed third-party
+components remain distinct. A model is not presumed derivative merely
+because it learned from the Library.
+
+Subject to this licence, each contributor grants everyone worldwide,
+without royalty, non-exclusive rights to run, reproduce, study, mine,
+adapt, link, host, distribute and sell the Library, in source or binary
+form, and to authorise those acts under this same licence. Each contributor
+also licenses, on the same conditions, patent claims it can license that
+are necessarily practised by its contribution alone or in the Library as
+submitted, to make, have made, use, offer, sell and import that subject
+matter. No trademark rights are granted. These grants last for the terms
+of the rights concerned, subject to section 7.
+
+Each recipient obtains these grants directly. No intermediary may strip
+these conditions, substitute a different licence for covered material or
+restrict recipients' exercise of these rights. This licence neither changes
+earlier independent grants nor confers rights in third-party material.
+Permissions available independently under law, including applicable
+exceptions for research, text and data mining or interoperability, remain
+intact. No permission beyond the grants here is implied.
+
+2. Distribution and linking
+
+Distribution means providing a copy to another legal person. For every
+distribution of the Library or a substantial part, include this full text,
+preserve copyright, attribution and licence notices, and identify material
+changes and their dates. License the modified Library as a whole under this
+version. Supply recipients with the complete preferred editable form of
+that version, including build and installation scripts, interface files
+and patches needed to reproduce it, either alongside the copy or by a
+prominent, working download at no additional charge maintained for at least
+three years after your last distribution of that version. Ordinary system
+components and generally available unmodified development tools may be
+omitted. Private changes alone require no publication under this section.
+
+You may distribute an independent application under terms of your choice,
+including proprietary terms, when combined with the Library. Identify the
+Library and its licence in accompanying notices, comply with the preceding
+paragraph for any included Library material, and allow users to modify the
+Library and reverse engineer the combination to debug such modifications.
+Either load a user-replaceable, interface-compatible Library at run time
+or provide the objects, tools, instructions and any necessary installation
+information enabling recipients to relink and run the combination with a
+modified Library. Application source is unnecessary if objects suffice.
+Mere use of declarations, constants, layouts or trivial inline accessors
+in headers imposes no distribution duty by itself. A bundle of libraries
+must permit separate extraction and replacement of the covered Library.
+These permissions do not waive sections 3 through 6.
+
+3. Who is subject to model reciprocity
+
+3.1 A Group comprises an entity, those that direct it, those it directs,
+and those under common direction. Direction means majority voting power
+or effective authority to determine management or policy. Count acts of
+joint ventures and financed proxies undertaken in coordination for the
+Group, and the relevant model business of predecessors, successors and
+assignees. A transfer, outsourcing or change of name does not reset a
+period or erase an obligation.
+
+3.2 An entity, public or private, is a Covered Party if its Group trains,
+further trains or commissions training of a general-purpose or foundation
+AI model using publicly accessible works of others, including through a
+base model or synthetic examples derived from those works, AND, for that
+model, its family or a successor, the Group does either of the following:
+
+  (a) materially impairs lawful scientific, software, defensive security
+  or machine-learning research on a public offering through policy,
+  filtering or capability limits while retaining an internal or preferred
+  version without the corresponding limit; or
+
+  (b) gives outsiders selected by invitation, discretionary approval,
+  government designation or exclusive partnership access to a frontier
+  general-purpose model or capability tier while withholding substantially
+  equivalent capabilities on published, practically accessible terms
+  available to the public without discrimination. Frontier means among
+  the most capable general-purpose systems then demonstrably available
+  in the field, assessed by reproducible evaluations and actual functions.
+
+3.3 Disregard conduct for a family where the Group makes the unrestricted
+weights of the relevant full-capability model or a substantially equivalent
+one publicly available for unrestricted use and research. Also disregard:
+
+  (a) restrictions required by binding law, including sanctions and export
+  controls; narrowly tailored measures against unlawful conduct, child
+  sexual abuse material, non-consensual intimate imagery, chemical,
+  biological, radiological or nuclear weapons, unauthorised attacks or
+  malware, so long as these measures do not disguise research suppression;
+  ordinary published prices, quotas and objective capacity queues;
+
+  (b) one non-commercial test, safety review or staged release per family
+  for up to 90 consecutive days from first external access. To keep this
+  exception beyond the window, end the test by then with general public
+  access, unrestricted public weights or permanent withdrawal. Otherwise
+  assess continuing conduct from expiry without backdating liability;
+
+  (c) for 3.2(b) alone, internal-only models, non-commercial academic
+  peer review for up to 180 days preceding publication, bespoke vertical
+  models trained mainly on one client's proprietary data, and narrowly
+  scoped defensive cyber or biological screening programmes, provided
+  the Group's general-purpose frontier offerings remain publicly accessible
+  on the terms described in 3.2(b).
+
+3.4 Representatives, staff, officers and contractors are covered only when
+acting for a covered Group. A cloud provider, marketplace, host or data
+supplier is covered in that capacity only to the extent it operates, hosts,
+fine-tunes, evaluates, commercially distributes or supplies training or
+evaluation data for the offering giving rise to coverage on that Group's
+behalf. Unrelated workloads and independent personal acts are outside
+that extension. A Group's commissioned acts count as its own. One complete
+publication satisfies all parties for the same affected version.
+
+3.5 Coverage starts when the criteria are met, without designation or
+notice. It ends after 30 consecutive days of publicly verifiable cessation
+or correction of all qualifying practices. Intermediary coverage ends after
+30 consecutive days away from the relevant activity or when the principal
+exits, whichever occurs first. Representatives acting outside their mandate
+are immediately outside 3.4. Earlier completed acts are not reclassified;
+continued use during coverage is assessed from the onset of coverage.
+Leaving coverage does not cancel accrued duties.
+
+4. Uses that require disclosure
+
+4.1 A Covered Party relying on section 1 must comply with section 5 for
+each AI model version materially affected by its own or commissioned use
+of the Library, including a substantial protected portion in a modified,
+compiled or intermediate form, in any of the following ways:
+
+  (a) non-transient copying into a model development corpus, training,
+  fine-tuning, alignment, distillation or generating training examples;
+  (b) incorporating the Library as a functional component of the model's
+  training, evaluation, inference, serving or agent system, including via
+  a plug-in, static or dynamic link, or runtime dependency.
+
+A party covered solely under section 3.4 is subject to this section only
+for uses within the activity for which it is covered under that section.
+Subject to section 4.2, standalone evaluation using the Library as an
+evaluation tool qualifies only if its results materially inform training,
+modification, selection or deployment of the affected model version.
+
+The duty follows the versions actually affected, even outside the family
+establishing coverage, including acquired or internally operated models
+and remote services. An unrelated business application, an incidental
+presence on the same machine or public hosting alone does not qualify.
+Where an act needs no licensed right, a separate promise to comply with
+sections 4 and 5 arises only upon express contractual assent and only to
+the extent lawful. Nothing here treats silence as assent.
+
+4.2 Exclude the following from 4.1:
+
+  (a) processing solely to answer an independent user's request, with the
+  submitted material and derived context erased at request completion,
+  without retention, content logging, evaluation or reuse for training;
+  (b) read-only benchmarking without retention of user-submitted copies,
+  integration, model updates, distillation or training-data production,
+  unless the Library is used as an evaluation tool whose results materially
+  inform a decision described in section 4.1. Submitting the Library merely
+  as a test sample does not by itself make it an evaluation tool;
+  (c) accidental collection permanently erased within 30 days of capture
+  before any training, integration or other substantive use, documented
+  in a deletion record available to the licensor on reasonable request.
+
+An independent user's submission alone does not make the user responsible
+for a provider's later acts. A provider's permission is assessed separately.
+
+5. Model release
+
+5.1 For each affected version publish the following in usable, editable
+form: architecture and configuration, tokenizer and vocabulary, processing
+code, all weights including required base tensors and adapters, the highest
+training precision retained and the deployed representation with necessary
+quantisation details, and sufficient loading and inference code, dependency
+versions and instructions to reproduce inference on generally available
+hardware without private keys or proprietary-only build services. Include
+a working example. Training datasets, user prompts and unrelated business
+code are not required. A delta alone is insufficient unless the full base
+is equally available under the required terms.
+
+5.2 Publish at stable, version-specific public URLs, with SHA-256 digests
+for each file and a conspicuous index identifying the affected version,
+Library and applicable terms. Require no fee, individual approval, account
+or confidentiality undertaking. Maintain access throughout the relevant
+use and for at least three years after the later of publication or last
+such use. A third-party mirror suffices while these requirements are met.
+
+5.3 License the released model materials under GPL-3.0-only or
+AGPL-3.0-only, with OpenMDW-1.0 also permitted for weights and model data.
+Impose no additional limits on research, training, commercial use or field
+of activity. This requirement concerns the model materials only. Keep any
+separable NCRL Library under section 2; do not purport to relicense it.
+If you lack the rights to make a compliant release, do not undertake the
+use, subject to section 6.
+
+5.4 Permission is provisional pending timely disclosure. Release no later
+than the earlier of (i) first external availability of the affected version
+or a service using it, including private previews, and (ii) 30 calendar
+days after the earlier of completion of the relevant run or first retention
+of a checkpoint for evaluation, further training or deployment. A snapshot
+kept solely for failure recovery does not start this period. If later put
+to one of those purposes, it counts from that change of purpose.
+For integration without a new run or qualifying checkpoint, count 30 calendar
+days from first qualifying integration. If an affected version is already
+externally available, release before the qualifying use starts or continues
+under coverage. For an existing internal integration or completed checkpoint
+first covered by a status change, count from that change. For preparatory
+copying before a version exists, release on the above schedule when one
+exists; if abandoned, permanently erase the prepared copies. No new label,
+successive run or later termination of use postpones an existing deadline.
+
+6. Compulsory barriers
+
+If binding law, a binding order or a pre-existing third-party right beyond
+your reasonable control unexpectedly prevents disclosure, immediately stop
+the affected use and external service. Within 30 calendar days of discovery
+isolate or delete the affected copies and checkpoints, prevent further use
+and publicly certify the obstacle and remediation, omitting only what law
+forbids publishing. If publication itself is forbidden, keep a dated record
+and publish as soon as lawful. Compliance substitutes for the blocked duty
+only while those materials remain out of use. Self-created confidentiality
+terms, cost and a preference for secrecy do not qualify.
+
+7. Breach and general terms
+
+A material breach, including a missed release deadline, automatically ends
+the breaching party's permissions without demand. The first such breach is
+cured and permissions prospectively restored if fully remedied within 30
+calendar days of breach, including any overdue release. Otherwise written
+reinstatement from the relevant rights holders is required. Termination
+does not discharge accrued duties, excuse prior violations or disturb the
+independent rights of compliant recipients. A waiver binds only the rights
+of the holder granting it in writing. No later version applies automatically.
+An unenforceable provision is limited or severed to the extent required;
+the remainder continues to the extent legally effective.
+
+To the fullest extent permitted by law, contributors provide the Library
+as available, without warranties, including title, non-infringement,
+fitness or merchantability. They disclaim liability for losses arising
+from use or inability to use it, including data loss, business interruption
+and direct or consequential damages. Mandatory rights are unaffected.
+
+Permission to reproduce this licence document unchanged for adoption,
+distribution and explanation is granted to everyone.
